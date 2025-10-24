@@ -38,8 +38,10 @@ if __name__ == '__main__':
     MethodClass, ProfilerClass = algorithm_map[ALGORITHM_NAME]
     TaskClass = task_map[PROBLEM_NAME]
     
+    API_KEY = os.getenv("MISTRAL_API_KEY") 
+        
     llm = MistralApi(
-        keys="b7uSUPCIevBX2vQ9pOr1m8qHsYodhZGd",
+        keys=API_KEY,
         model='codestral-latest',
         timeout=60
     )
