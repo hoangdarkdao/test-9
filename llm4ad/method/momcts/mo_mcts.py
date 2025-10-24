@@ -1,12 +1,12 @@
 from __future__ import annotations
 import random
 import copy
-from pymoo.indicators.hv import Hypervolume
+from pymoo.indicators.hv import Hypervolume  # Nếu không có pymoo, comment out nếu không dùng HV
 from pymoo.util.nds.non_dominated_sorting import NonDominatedSorting
 import math
 from copy import deepcopy
 import numpy as np
-from typing import List, Tuple, Any, Optional  # Ensure Optional is imported
+from typing import List, Tuple, Any, Optional
 
 class MCTSNode:
     def __init__(self, algorithm, code, obj: List[float], individual=None, depth=0, is_root=False, parent=None, visit=0, raw_info=None):
@@ -48,16 +48,16 @@ class MCTS:
     def dominates(reward_a: List[float], reward_b: List[float]) -> bool: 
         '''
         Args:
-            Minimization problem
+            Maximization problem: a dominates b if a is better (larger) than b in at least one objective and not worse in others.
         '''
         if reward_a is None or reward_b is None:
             return False
         
         is_strictly_better_on_at_least_one = False
         for i in range(len(reward_a)):
-            if reward_a[i] > reward_b[i]:  
-                return False 
             if reward_a[i] < reward_b[i]:  
+                return False 
+            if reward_a[i] > reward_b[i]:  
                 is_strictly_better_on_at_least_one = True
         return is_strictly_better_on_at_least_one
 
@@ -97,15 +97,16 @@ class MCTS:
             current_node.rewards_collected.append(reward_vector)
             current_node = current_node.parent
 
+    # Note: Nếu không dùng HV nữa (vì dùng objectives thô), có thể xóa hàm này
     def _calculate_hypervolume(self, front: List[List[float, float]]) -> float: 
         
-        front_array = np.array(front) # [NHV, runtime]
+        front_array = np.array(front) # [obj1, obj2]
         print(f"Current Pareto Front to calculate HV is: {front_array}")        
         if not front:
             return 0.0
         
-        z_ideal = np.array([-1.5, 0]) # lower bound of [NHV, runtime]
-        z_nadir = np.array([0, 20]) # upper bound of [NHV, runtime]
+        z_ideal = np.array([-1.5, -1.5]) # Adjust for maximization if needed
+        z_nadir = np.array([0, 0]) 
         
         print(f"Z_ideal: {z_ideal}, Z_nadir: {z_nadir}")
                 
@@ -119,6 +120,7 @@ class MCTS:
         print(f"Final HV indicator for current front: {hv}")
         return hv
 
+    # Note: Nếu không dùng penalty, có thể xóa hàm này
     def _calculate_penalty(self, reward_vector: List[float],
                           pareto_front: List[List[float]],
                           reference_point: List[float]) -> float:
@@ -170,7 +172,7 @@ class MCTS:
             math.log(parent_visits + 1) / (child.visits + self.epsilon)
         )
         print(f"Exploration term: {exploration_term}")
-        ucb_vector = [obj - exploration_term for obj in avg_reward]
+        ucb_vector = [obj + exploration_term for obj in avg_reward]  # For maximization
         
         print(f"Final UCB Vector: {ucb_vector}")
         return ucb_vector 
@@ -181,7 +183,7 @@ class MCTS:
             return None
 
         best_child = None
-        best_weighted_sum = float('inf')  # Initialize to infinity for minimization
+        best_weighted_sum = float('-inf')  # Initialize to negative infinity for maximization
 
         print(f"\nEvaluating {len(node.children)} children for node with {node.visits} visits")
         
@@ -211,11 +213,11 @@ class MCTS:
             for idx in first_front_indices:
                 child_info = children_info[idx]
                 r_sa = child_info["r_sa"]
-                weighted_sum = (r_sa[0] + r_sa[1]) / 2  # Thay đổi: lấy trung bình của 2 objs (cost1 và cost2 thô)
+                weighted_sum = (r_sa[0] + r_sa[1]) / 2  # Trung bình của 2 objectives
                 print(f"Child {idx+1} average ( (ucb_1 + ucb_2) / 2 ): {weighted_sum:.4f}")
                 
-                # Update best child if weighted sum is smaller
-                if weighted_sum < best_weighted_sum:
+                # Update best child if weighted sum is larger (maximization)
+                if weighted_sum > best_weighted_sum:
                     best_weighted_sum = weighted_sum
                     best_child = child_info["child"]
                     print(f"→ Child {idx+1} is the new best candidate with average {best_weighted_sum:.4f}")
@@ -224,10 +226,10 @@ class MCTS:
         if best_child is None:
             for child_info in children_info:
                 r_sa = child_info["r_sa"]
-                weighted_sum = (r_sa[0] + r_sa[1]) / 2  # Thay đổi: lấy trung bình của 2 objs
+                weighted_sum = (r_sa[0] + r_sa[1]) / 2  # Trung bình của 2 objectives
                 print(f"Child {child_info['index']+1} average ( (ucb_1 + ucb_2) / 2 ): {weighted_sum:.4f}")
                 
-                if weighted_sum < best_weighted_sum:
+                if weighted_sum > best_weighted_sum:
                     best_weighted_sum = weighted_sum
                     best_child = child_info["child"]
                     print(f"→ Child {child_info['index']+1} is the new best candidate with average {best_weighted_sum:.4f}")
